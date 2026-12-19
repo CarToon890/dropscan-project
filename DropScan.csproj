@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DropScan</AssemblyName>
+    <ApplicationIcon>Assets\DropScan.ico</ApplicationIcon>
     <Product>DropScan</Product>
     <Description>Direct, short-lived file transfers from a Windows PC.</Description>
     <RepositoryUrl>https://github.com/CarToon890/dropscan-project</RepositoryUrl>
@@ -19,6 +20,7 @@
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <Compile Remove="tests/**/*.cs" />
     <Page Remove="tests/**/*.xaml" />
+    <Resource Include="Assets\DropScan.ico" />
   </ItemGroup>
 </Project>
 
