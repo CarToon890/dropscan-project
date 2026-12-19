@@ -11,6 +11,14 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var args = StartupArgs.Parse(e.Args);
+        if (args.RemoveIntegration)
+        {
+            // `DropScan.exe --remove-integration` cleans Explorer entries before the program is deleted or moved.
+            try { ShellIntegration.Disable(); MessageBox.Show("ถอดเมนูคลิกขวาของ DropScan แล้ว", "DropScan", MessageBoxButton.OK, MessageBoxImage.Information); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { MessageBox.Show("ถอดรายการไม่สำเร็จ: " + ex.Message, "DropScan", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            Shutdown(0);
+            return;
+        }
         instance = new SingleInstance();
         if (!instance.IsPrimary)
         {

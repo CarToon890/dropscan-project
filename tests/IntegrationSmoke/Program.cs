@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DropScan;
 using DropScan.Desktop;
 
@@ -38,6 +39,8 @@ internal static class Program
         Check(args.Paths[2] == Path.Combine(root, "--literal"), "Arguments after -- are always paths");
         Check(StartupArgs.Parse(Array.Empty<string>(), root).Paths.Count == 0, "No arguments gives no paths");
         Check(StartupArgs.Parse(new[] { "bad|name?.txt" }, root).Paths.Count <= 1, "Invalid path characters do not throw");
+        Check(StartupArgs.Parse(new[] { "--remove-integration" }, root) is { RemoveIntegration: true, Paths.Count: 0 }, "--remove-integration is recognised and is not a path");
+        Check(!StartupArgs.Parse(new[] { fileA }, root).RemoveIntegration, "Cleanup flag is off by default");
         var many = StartupArgs.Parse(Enumerable.Range(0, StartupArgs.MaxPaths + 50).Select(i => "f" + i), root);
         Check(many.Paths.Count == StartupArgs.MaxPaths, "Path count is capped");
     }
@@ -83,6 +86,50 @@ internal static class Program
         using var replacement = new SingleInstance(name);
         Check(replacement.IsPrimary, "A new launch becomes primary after the old instance exits");
         Check(!Task.Run(() => SingleInstance.SendAsync(name + "-nobody-listening", new[] { "x" }, TimeSpan.FromMilliseconds(400))).Result, "Sending with no listener fails within the timeout instead of hanging");
+    }
+
+    static void TestShellIntegration()
+    {
+        string testRoot = @"Software\DropScanTest\" + Guid.NewGuid().ToString("N");
+        string root = testRoot + @"\Classes";
+        const string exe = @"C:\Program Files\DropScan Test\DropScan.exe";
+        try
+        {
+            // Another program's verb under the same shell keys must survive our install and removal.
+            using (var other = Registry.CurrentUser.CreateSubKey(root + @"\*\shell\OtherApp\command")) other.SetValue("", "other.exe");
+            Check(!ShellIntegration.IsRegistered(root) && !ShellIntegration.IsEnabled(exe, root), "Nothing is registered at the start");
+            ShellIntegration.Enable(exe, root);
+            Check(ShellIntegration.IsEnabled(exe, root) && ShellIntegration.IsRegistered(root), "Enable registers both targets");
+            foreach (var target in new[] { @"*\shell", @"Directory\shell" })
+            {
+                using var verb = Registry.CurrentUser.OpenSubKey($@"{root}\{target}\DropScan");
+                using var command = Registry.CurrentUser.OpenSubKey($@"{root}\{target}\DropScan\command");
+                Check(verb?.GetValue("") as string == "Send with DropScan", "Menu text for " + target);
+                Check(command?.GetValue("") as string == "\"" + exe + "\" \"%1\"", "Command quotes the program and the selected path for " + target);
+                Check((verb?.GetValue("Icon") as string)?.Contains("DropScan.exe") == true, "Icon points at the program for " + target);
+            }
+            Check(!ShellIntegration.IsEnabled(@"C:\Elsewhere\DropScan.exe", root) && ShellIntegration.IsRegistered(root), "A different install path is reported as not enabled but still registered");
+            ShellIntegration.Enable(exe, root);
+            using (var shell = Registry.CurrentUser.OpenSubKey(root + @"\*\shell"))
+                Check(shell!.GetSubKeyNames().Count(n => n == "DropScan") == 1, "Enabling twice keeps a single entry");
+            ShellIntegration.Enable(@"C:\Moved\DropScan.exe", root);
+            Check(ShellIntegration.IsEnabled(@"C:\Moved\DropScan.exe", root) && !ShellIntegration.IsEnabled(exe, root), "Enabling again updates the program path");
+            ShellIntegration.Disable(root);
+            Check(!ShellIntegration.IsRegistered(root), "Disable removes every DropScan entry");
+            using (var shell = Registry.CurrentUser.OpenSubKey(root + @"\*\shell"))
+                Check(shell != null && shell.GetSubKeyNames().SequenceEqual(new[] { "OtherApp" }), "Disable leaves other programs' entries alone");
+            ShellIntegration.Disable(root);
+            Check(true, "Disable is safe to repeat");
+            foreach (var bad in new[] { "", "DropScan.exe", @"C:\x\DropScan.txt", @"C:\Program Files\dotnet\dotnet.exe", "C:\\a\\\"b\\DropScan.exe" })
+            {
+                bool rejected = false;
+                try { ShellIntegration.Enable(bad, root); } catch (ArgumentException) { rejected = true; }
+                Check(rejected && !ShellIntegration.IsRegistered(root), "Rejected program path writes nothing: " + bad);
+            }
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(testRoot, false); }
+        try { Registry.CurrentUser.DeleteSubKey(@"Software\DropScanTest", false); } catch (InvalidOperationException) { }
+        Check(Registry.CurrentUser.OpenSubKey(testRoot) is null, "Test registry keys cleaned up");
     }
 
     static void TestWindowIntake(string root)
@@ -137,6 +184,7 @@ internal static class Program
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             TestArgs(root);
             TestSingleInstance();
+            TestShellIntegration();
             TestWindowIntake(root);
             Console.WriteLine($"IntegrationSmoke passed: {checks} checks");
             return 0;

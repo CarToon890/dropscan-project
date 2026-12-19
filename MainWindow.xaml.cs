@@ -487,6 +487,7 @@ public partial class MainWindow : Window
         FocusLater(ReturnButton);
     }
     void CloseHistory(object sender, RoutedEventArgs e) => ShowStep(step);
+    void OpenSettings(object sender, RoutedEventArgs e) { if (!creating && !scanning) new SettingsDialog(this).ShowDialog(); }
     void QueueHistorySave() => historySave = SaveHistoryAsync();
     async Task SaveHistoryAsync()
     {

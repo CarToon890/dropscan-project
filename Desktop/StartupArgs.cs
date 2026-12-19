@@ -3,7 +3,7 @@ using System.IO;
 namespace DropScan.Desktop;
 
 // Command-line arguments are only file or folder paths to add to the selection. Nothing is shared automatically.
-public sealed record StartupArgs(IReadOnlyList<string> Paths)
+public sealed record StartupArgs(IReadOnlyList<string> Paths, bool RemoveIntegration = false)
 {
     public const int MaxPaths = 1000;
 
@@ -12,17 +12,17 @@ public sealed record StartupArgs(IReadOnlyList<string> Paths)
         baseDirectory ??= Environment.CurrentDirectory;
         var paths = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool onlyPaths = false;
+        bool onlyPaths = false, removeIntegration = false;
         foreach (var arg in args)
         {
             if (!onlyPaths && arg == "--") { onlyPaths = true; continue; }
-            if (!onlyPaths && arg.StartsWith("--", StringComparison.Ordinal)) continue;
+            if (!onlyPaths && arg.StartsWith("--", StringComparison.Ordinal)) { if (arg == "--remove-integration") removeIntegration = true; continue; }
             if (string.IsNullOrWhiteSpace(arg) || paths.Count >= MaxPaths) continue;
             string full;
             try { full = Path.GetFullPath(arg.Trim(), baseDirectory); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
             if (seen.Add(full)) paths.Add(full);
         }
-        return new StartupArgs(paths);
+        return new StartupArgs(paths, removeIntegration);
     }
 }
