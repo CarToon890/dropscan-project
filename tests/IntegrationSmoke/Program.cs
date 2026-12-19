@@ -1,0 +1,151 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.IO.Pipes;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using DropScan;
+using DropScan.Desktop;
+
+// Checks the Windows integration pieces: command-line paths, single-instance forwarding and the window's intake of forwarded paths.
+internal static class Program
+{
+    static int checks;
+    static void Check(bool ok, string description) { if (!ok) throw new Exception(description); checks++; }
+
+    static void Pump(Func<bool> done, int milliseconds = 8000)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+        while (!done() && DateTime.UtcNow < until)
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => Thread.Sleep(20)));
+    }
+
+    static void Await(Task task)
+    {
+        Pump(() => task.IsCompleted);
+        Check(task.IsCompleted, "Operation completed in time");
+        task.GetAwaiter().GetResult();
+    }
+
+    static void TestArgs(string root)
+    {
+        string fileA = Path.Combine(root, "a b.txt");
+        var args = StartupArgs.Parse(new[] { "--background", fileA, "  ", fileA.ToUpperInvariant(), "rel.txt", "--", "--literal" }, root);
+        Check(args.Paths.Count == 3, "Flags ignored, blanks skipped, duplicates removed (case-insensitive)");
+        Check(args.Paths[0] == fileA, "Absolute path with spaces is kept as one argument");
+        Check(args.Paths[1] == Path.Combine(root, "rel.txt"), "Relative paths resolve against the base directory");
+        Check(args.Paths[2] == Path.Combine(root, "--literal"), "Arguments after -- are always paths");
+        Check(StartupArgs.Parse(Array.Empty<string>(), root).Paths.Count == 0, "No arguments gives no paths");
+        Check(StartupArgs.Parse(new[] { "bad|name?.txt" }, root).Paths.Count <= 1, "Invalid path characters do not throw");
+        var many = StartupArgs.Parse(Enumerable.Range(0, StartupArgs.MaxPaths + 50).Select(i => "f" + i), root);
+        Check(many.Paths.Count == StartupArgs.MaxPaths, "Path count is capped");
+    }
+
+    static void TestSingleInstance()
+    {
+        string name = "DropScanTest-" + Guid.NewGuid().ToString("N");
+        var received = new List<IReadOnlyList<string>>();
+        var gate = new object();
+        using (var first = new SingleInstance(name))
+        {
+            Check(first.IsPrimary, "First launch becomes the primary instance");
+            first.Received += paths => { lock (gate) received.Add(paths); };
+            first.StartListening();
+            using (var second = new SingleInstance(name))
+            {
+                Check(!second.IsPrimary, "Second launch is not primary");
+                Check(Task.Run(() => SingleInstance.SendAsync(second.PipeName, new[] { @"C:\one.txt", @"C:\two folder\x.txt" }, TimeSpan.FromSeconds(5))).Result, "Paths are delivered");
+                Check(Task.Run(() => SingleInstance.SendAsync(second.PipeName, Array.Empty<string>(), TimeSpan.FromSeconds(5))).Result, "Empty launch is delivered as an activation request");
+            }
+            SpinWait.SpinUntil(() => { lock (gate) return received.Count >= 2; }, 5000);
+            lock (gate)
+            {
+                Check(received.Count == 2, "Primary received both messages");
+                Check(received[0].SequenceEqual(new[] { @"C:\one.txt", @"C:\two folder\x.txt" }), "Paths arrive intact and in order");
+                Check(received[1].Count == 0, "Empty message carries no paths");
+            }
+
+            // A message without the expected header must be ignored, and the listener must keep working.
+            using (var rogue = new NamedPipeClientStream(".", first.PipeName + "", PipeDirection.Out, PipeOptions.CurrentUserOnly))
+            {
+                rogue.Connect(3000);
+                var bytes = Encoding.UTF8.GetBytes("not-a-dropscan-message\nC:\\evil.txt\n");
+                rogue.Write(bytes, 0, bytes.Length);
+            }
+            Check(Task.Run(() => SingleInstance.SendAsync(first.PipeName, new[] { @"C:\after.txt" }, TimeSpan.FromSeconds(5))).Result, "Listener still accepts messages after a bad one");
+            SpinWait.SpinUntil(() => { lock (gate) return received.Count >= 3; }, 5000);
+            lock (gate)
+            {
+                Check(received.Count == 3 && received[2].SequenceEqual(new[] { @"C:\after.txt" }), "Message with a wrong header is dropped");
+            }
+        }
+        using var replacement = new SingleInstance(name);
+        Check(replacement.IsPrimary, "A new launch becomes primary after the old instance exits");
+        Check(!Task.Run(() => SingleInstance.SendAsync(name + "-nobody-listening", new[] { "x" }, TimeSpan.FromMilliseconds(400))).Result, "Sending with no listener fails within the timeout instead of hanging");
+    }
+
+    static void TestWindowIntake(string root)
+    {
+        string fileA = Path.Combine(root, "a.txt"), fileB = Path.Combine(root, "b.txt"), folder = Path.Combine(root, "folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(fileA, "A"); File.WriteAllText(fileB, "BB"); File.WriteAllText(Path.Combine(folder, "c.txt"), "CCC");
+        var notices = new List<string>();
+        var window = new MainWindow(new HistoryStore(Path.Combine(root, "history.json")), false) { ShowNotice = notices.Add };
+        var filesField = typeof(MainWindow).GetField("files", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var files = (ObservableCollection<SelectedFile>)filesField.GetValue(window)!;
+        window.Show();
+
+        // Two Explorer launches for one multi-selection arrive back to back and must land in one selection.
+        var first = window.ReceivePathsAsync(new[] { fileA });
+        var second = window.ReceivePathsAsync(new[] { fileB, Path.Combine(root, "missing.txt") });
+        Await(first); Await(second);
+        Pump(() => files.Count >= 2);
+        Check(files.Count == 2 && files.Any(f => f.Path == fileA) && files.Any(f => f.Path == fileB), "Forwarded files join the selection and missing paths are ignored");
+
+        Await(window.ReceivePathsAsync(new[] { fileA, folder }));
+        Check(files.Count(f => f.Path == fileA) == 1, "Re-sending a selected file does not duplicate it");
+        Check(files.Any(f => f.Path.EndsWith("c.txt")), "A forwarded folder is scanned");
+
+        Await(window.ReceivePathsAsync(Array.Empty<string>()));
+        Check(window.IsVisible, "An empty launch brings the window forward without changing the selection");
+
+        // A running share must not be changed behind the sender's back.
+        var stateField = typeof(MainWindow).GetField("activeShare", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var session = new DropScan.Sharing.ShareSession(files.ToArray(), TimeSpan.FromHours(1), null, false);
+        var record = new ShareRecord { Session = session, FileCount = files.Count, TotalBytes = 1, Expiry = "1 ชั่วโมง" };
+        stateField.SetValue(window, record);
+        int before = files.Count;
+        File.WriteAllText(Path.Combine(root, "late.txt"), "late");
+        Await(window.ReceivePathsAsync(new[] { Path.Combine(root, "late.txt") }));
+        Check(files.Count == before && notices.Count == 1, "While sharing, new paths are refused with a notice");
+        record.Stop();
+        Await(window.ReceivePathsAsync(new[] { Path.Combine(root, "late.txt") }));
+        Check(files.Count == 1 && files[0].Name == "late.txt", "After the share ends, forwarded paths start a fresh selection");
+        session.Dispose();
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "DropScanIntegration-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/DropScan;component/Theme.xaml", UriKind.Relative));
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            TestArgs(root);
+            TestSingleInstance();
+            TestWindowIntake(root);
+            Console.WriteLine($"IntegrationSmoke passed: {checks} checks");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("IntegrationSmoke failed: " + ex);
+            return 1;
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+}

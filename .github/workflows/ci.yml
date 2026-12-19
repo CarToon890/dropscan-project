@@ -36,7 +36,8 @@ jobs:
             'tests/PhaseTwoSmoke/PhaseTwoSmoke.csproj',
             'tests/PhaseThreeSmoke/PhaseThreeSmoke.csproj',
             'tests/ApprovalSmoke/ApprovalSmoke.csproj',
-            'tests/DesktopSmoke/DesktopSmoke.csproj'
+            'tests/DesktopSmoke/DesktopSmoke.csproj',
+            'tests/IntegrationSmoke/IntegrationSmoke.csproj'
           )
           foreach ($project in $projects) {
             dotnet restore $project --configfile NuGet.Config -p:NuGetAudit=true
@@ -54,7 +55,8 @@ jobs:
             @{ Name = 'PhaseTwoSmoke'; Project = $null; Script = 'tests/PhaseTwoSmoke/run.ps1' },
             @{ Name = 'PhaseThreeSmoke'; Project = $null; Script = 'tests/PhaseThreeSmoke/run.ps1' },
             @{ Name = 'ApprovalSmoke'; Project = $null; Script = 'tests/ApprovalSmoke/run.ps1' },
-            @{ Name = 'DesktopSmoke'; Project = 'tests/DesktopSmoke/DesktopSmoke.csproj'; Script = $null }
+            @{ Name = 'DesktopSmoke'; Project = 'tests/DesktopSmoke/DesktopSmoke.csproj'; Script = $null },
+            @{ Name = 'IntegrationSmoke'; Project = 'tests/IntegrationSmoke/IntegrationSmoke.csproj'; Script = $null }
           )
           foreach ($suite in $suites) {
             Write-Host "Running $($suite.Name)"
@@ -75,7 +77,8 @@ jobs:
             'tests/PhaseTwoSmoke/PhaseTwoSmoke.csproj',
             'tests/PhaseThreeSmoke/PhaseThreeSmoke.csproj',
             'tests/ApprovalSmoke/ApprovalSmoke.csproj',
-            'tests/DesktopSmoke/DesktopSmoke.csproj'
+            'tests/DesktopSmoke/DesktopSmoke.csproj',
+            'tests/IntegrationSmoke/IntegrationSmoke.csproj'
           )
           foreach ($project in $projects) {
             Write-Host "Auditing $project"

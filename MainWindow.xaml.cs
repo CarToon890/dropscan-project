@@ -82,6 +82,8 @@ public partial class MainWindow : Window
     TrayService? tray;
     int notifiedCompleted;
     Task historySave = Task.CompletedTask;
+    readonly Queue<string> incomingPaths = new();
+    bool receivingPaths;
 
     public MainWindow() : this(HistoryStore.Default(), true) { }
     public MainWindow(HistoryStore store, bool enableTray = false)
@@ -497,6 +499,42 @@ public partial class MainWindow : Window
         if (tray == null) return;
         Hide();
         tray.Notify("DropScan ยังทำงานอยู่", "ดับเบิลคลิกไอคอนเพื่อเปิด หรือคลิกขวาแล้วเลือกหยุดแชร์และออก");
+    }
+    // Paths from Explorer or a second launch only join the selection; the sender still reviews and starts the share.
+    public Action<string> ShowNotice { get; set; } = message => MessageBox.Show(message, "DropScan", MessageBoxButton.OK, MessageBoxImage.Information);
+    public async Task ReceivePathsAsync(IEnumerable<string> paths)
+    {
+        if (closing) return;
+        foreach (var path in paths.Take(StartupArgs.MaxPaths)) if (File.Exists(path) || Directory.Exists(path)) incomingPaths.Enqueue(path);
+        BringToFront();
+        if (incomingPaths.Count == 0 || receivingPaths) return;
+        receivingPaths = true;
+        try
+        {
+            await Task.Delay(200); // Explorer starts one process per selected file; let them gather into one batch.
+            while (incomingPaths.Count > 0 && !closing)
+            {
+                if (creating || scanning) { await Task.Delay(100); continue; }
+                if (activeShare is { IsStopped: false })
+                {
+                    incomingPaths.Clear();
+                    ShowNotice("กำลังแชร์อยู่ หยุดแชร์ก่อนจึงจะเพิ่มไฟล์ใหม่ได้");
+                    break;
+                }
+                if (activeShare != null) await RestartAsync();
+                else if (step != 0 || showingHistory) ShowStep(0);
+                var batch = incomingPaths.ToArray();
+                incomingPaths.Clear();
+                await AddFilesAsync(batch);
+            }
+        }
+        finally { receivingPaths = false; }
+    }
+    void BringToFront()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate(); Topmost = true; Topmost = false; Focus();
     }
     void RestoreFromTray()
     {

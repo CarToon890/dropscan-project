@@ -23,7 +23,8 @@ $projects = @(
   'tests/PhaseTwoSmoke/PhaseTwoSmoke.csproj',
   'tests/PhaseThreeSmoke/PhaseThreeSmoke.csproj',
   'tests/ApprovalSmoke/ApprovalSmoke.csproj',
-  'tests/DesktopSmoke/DesktopSmoke.csproj'
+  'tests/DesktopSmoke/DesktopSmoke.csproj',
+  'tests/IntegrationSmoke/IntegrationSmoke.csproj'
 )
 foreach ($project in $projects) {
   dotnet restore $project --configfile NuGet.Config
