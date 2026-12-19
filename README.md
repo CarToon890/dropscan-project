@@ -115,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File tools/Publish-Windows.ps1
 ## อ้างอิงการพัฒนา
 
 - [Microsoft: Kestrel endpoint configuration](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/endpoints?view=aspnetcore-10.0)
-- [QRCoder](https://www.nuget.org/packages/QRCoder/1.8.0) สำหรับ QR ในโปรแกรม
+- [QRCoder](https://www.nuget.org/packages/QRCoder/1.8.1) สำหรับ QR ในโปรแกรม
 - [ZXing.Net](https://www.nuget.org/packages/ZXing.Net/0.16.11) ใช้เฉพาะชุดทดสอบอ่าน QR กลับ
 
 

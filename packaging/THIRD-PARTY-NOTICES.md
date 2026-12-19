@@ -1,6 +1,6 @@
 # Third-party notices
 
-## QRCoder 1.8.0
+## QRCoder 1.8.1
 
 Copyright © 2013-2025 Raffael Herrmann. Copyright © 2024-2025 Shane Krueger.
 
