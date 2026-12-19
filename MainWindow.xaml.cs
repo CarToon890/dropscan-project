@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -122,12 +123,13 @@ public partial class MainWindow : Window
         SelectPanel.Visibility = value == 0 ? Visibility.Visible : Visibility.Collapsed;
         PreparePanel.Visibility = value == 1 ? Visibility.Visible : Visibility.Collapsed;
         ResultPanel.Visibility = value == 2 ? Visibility.Visible : Visibility.Collapsed;
+        Motion.FadeIn(value == 0 ? SelectPanel : value == 1 ? PreparePanel : ResultPanel);
         var tabs = new[] { StepOne, StepTwo, StepThree };
         var labels = new[] { StepOneLabel, StepTwoLabel, StepThreeLabel };
         for (int i = 0; i < tabs.Length; i++)
         {
-            tabs[i].Background = i == value ? new SolidColorBrush(Color.FromRgb(232, 239, 255)) : Brushes.Transparent;
-            labels[i].Foreground = (Brush)FindResource(i == value ? "Blue" : "Muted");
+            tabs[i].Background = i == value ? new SolidColorBrush(Color.FromRgb(246, 227, 219)) : Brushes.Transparent;
+            labels[i].Foreground = (Brush)FindResource(i == value ? "Accent" : "Muted");
             labels[i].FontWeight = i == value ? FontWeights.SemiBold : FontWeights.Normal;
         }
         NextButton.IsDefault = value == 0;
@@ -142,7 +144,7 @@ public partial class MainWindow : Window
     void LayoutSizeChanged(object sender, SizeChangedEventArgs e) => UpdateQrSize(e.NewSize.Height);
     void UpdateQrSize(double height)
     {
-        if (QrImage != null) QrImage.Width = QrImage.Height = height < 570 ? 156 : 190;
+        if (QrImage != null) QrImage.Width = QrImage.Height = height < 570 ? 168 : 216;
     }
     static void ShowError(TextBlock target, string message) { target.Text = message; target.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible; }
 
@@ -164,10 +166,27 @@ public partial class MainWindow : Window
             : "โหมด LAN ใช้ HTTP ภายในเครือข่ายเดียวกัน";
     }
 
+    // The whole empty drop zone is clickable; buttons inside it handle their own clicks.
+    void DropZoneClick(object sender, MouseButtonEventArgs e) { if (e.Handled) return; e.Handled = true; PickFiles(sender, e); }
     async void PickFiles(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Multiselect = true, Title = "เลือกไฟล์สำหรับ DropScan", CheckFileExists = true };
         if (dialog.ShowDialog(this) == true) await AddFilesAsync(dialog.FileNames);
+    }
+    double lastDropLevel = -1;
+    void SetDropLevel(double percent)
+    {
+        percent = Math.Clamp(percent, 0, 100);
+        if (percent == lastDropLevel) return;
+        lastDropLevel = percent;
+        Motion.Level(DropClip, new Rect(0, 62 * (1 - percent / 100d), 48, 62), IsVisible);
+    }
+    void FilesDragEnter(object sender, DragEventArgs e) { if (e.Data.GetDataPresent(DataFormats.FileDrop)) Motion.Fade(DropHighlight, 1, 150); }
+    void FilesDragLeave(object sender, DragEventArgs e)
+    {
+        // Moving between children inside the zone also raises DragLeave; only fade out when the pointer really left it.
+        if (sender is FrameworkElement zone && new Rect(zone.RenderSize).Contains(e.GetPosition(zone))) return;
+        Motion.Fade(DropHighlight, 0, 180);
     }
     void FilesDragOver(object sender, DragEventArgs e)
     {
@@ -177,6 +196,7 @@ public partial class MainWindow : Window
     async void FilesDropped(object sender, DragEventArgs e)
     {
         e.Handled = true;
+        Motion.Fade(DropHighlight, 0, 180);
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await AddFilesAsync(paths);
     }
     async void PickFolder(object sender, RoutedEventArgs e)
@@ -301,12 +321,14 @@ public partial class MainWindow : Window
             ShareTitle.Text = "พร้อมให้รับไฟล์";
             ShareDetails.Text = $"{activeShare.FileCount} ไฟล์ • {SelectedFile.FormatSize(activeShare.TotalBytes)} • หมดอายุ {session.ExpiresAt.ToLocalTime():dd/MM HH:mm}" + (selectedPin == null ? "" : " • ป้องกันด้วย PIN") + (approvalRequired ? " • ต้องอนุมัติผู้รับ" : "");
             ShareCode.Text = shareUrl;
+            ShareFileName.Text = selected[0].ArchivePath + (selected.Length > 1 ? $" และอีก {selected.Length - 1} รายการ" : "");
             SharePin.Text = selectedPin ?? "";
             PinResultPanel.Visibility = selectedPin == null ? Visibility.Collapsed : Visibility.Visible;
             ApprovalPanel.Visibility = approvalRequired ? Visibility.Visible : Visibility.Collapsed;
             ApprovalEmpty.Visibility = Visibility.Visible;
             ResultStatus.Text = network.IsTunnel ? "Tunnel HTTPS พร้อมแล้ว • URL สาธารณะชั่วคราว • ข้อมูลผ่าน Cloudflare" : System.Net.IPAddress.IsLoopback(network.Address) ? "ลิงก์นี้ใช้ทดสอบได้บนเครื่องผู้ส่งเท่านั้น" : "ผู้รับต้องอยู่ Wi-Fi/LAN เดียวกัน";
             QrFrame.Opacity = 1;
+            Motion.Pop(QrFrame);
             CopyButton.Visibility = StopButton.Visibility = Visibility.Visible;
             RestartButton.Visibility = Visibility.Collapsed;
             RefreshTransfer();
@@ -346,6 +368,7 @@ public partial class MainWindow : Window
         if (snapshot.CompletedCount > notifiedCompleted) { tray?.Notify("ส่งข้อมูลตามคำขอครบแล้ว", "ให้ผู้รับตรวจไฟล์ในรายการดาวน์โหลดของเบราว์เซอร์"); notifiedCompleted = snapshot.CompletedCount; }
         TransferStatus.Text = snapshot.Status;
         TransferProgress.Value = snapshot.Percent;
+        SetDropLevel(snapshot.Percent);
         TransferDetails.Text = snapshot.TotalBytes == 0 ? "ยังไม่มีการส่งข้อมูล" : $"{(snapshot.IsArchive ? "อ่านไฟล์เข้า ZIP: " : "ส่ง: ")}{snapshot.Percent:N0}% • {SelectedFile.FormatSize(snapshot.BytesSent)} / {SelectedFile.FormatSize(snapshot.TotalBytes)} • {SelectedFile.FormatSize((long)snapshot.BytesPerSecond)}/s";
         CancelButton.Visibility = snapshot.ActiveCount > 0 && !activeShare.IsStopped ? Visibility.Visible : Visibility.Collapsed;
         if (activeShare.IsStopped)
@@ -483,6 +506,7 @@ public partial class MainWindow : Window
         foreach (var record in history) record.Refresh();
         SelectPanel.Visibility = PreparePanel.Visibility = ResultPanel.Visibility = StepsBar.Visibility = Visibility.Collapsed;
         HistoryPanel.Visibility = Visibility.Visible;
+        Motion.FadeIn(HistoryPanel);
         HistoryEmpty.Visibility = history.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HistoryButton.IsEnabled = false;
         NextButton.IsDefault = CreateButton.IsDefault = StopButton.IsDefault = RestartButton.IsDefault = false;

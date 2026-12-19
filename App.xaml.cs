@@ -10,6 +10,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DropScan.Desktop.Motion.Register();
         var args = StartupArgs.Parse(e.Args);
         if (args.RemoveIntegration)
         {
