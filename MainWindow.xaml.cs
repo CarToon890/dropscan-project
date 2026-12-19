@@ -343,7 +343,7 @@ public partial class MainWindow : Window
         RefreshApprovalRequests();
         if (activeShare.Refresh()) QueueHistorySave();
         tray?.SetStatus(snapshot.Status);
-        if (snapshot.CompletedCount > notifiedCompleted) { tray?.Notify("ส่งข้อมูลตามคำขอครบแล้ว", "ให้ผู้รับตรวจไฟล์ในรายการดาวน์โหลดของเบราว์เซอร์"); notifiedCompleted = snapshot.CompletedCount; }
+        if (snapshot.CompletedCount > notifiedCompleted) { tray?.Notify(CompletionNotice.Title, CompletionNotice.Message(snapshot.LastCompletedName, activeShare.FileCount)); notifiedCompleted = snapshot.CompletedCount; }
         TransferStatus.Text = snapshot.Status;
         TransferProgress.Value = snapshot.Percent;
         TransferDetails.Text = snapshot.TotalBytes == 0 ? "ยังไม่มีการส่งข้อมูล" : $"{(snapshot.IsArchive ? "อ่านไฟล์เข้า ZIP: " : "ส่ง: ")}{snapshot.Percent:N0}% • {SelectedFile.FormatSize(snapshot.BytesSent)} / {SelectedFile.FormatSize(snapshot.TotalBytes)} • {SelectedFile.FormatSize((long)snapshot.BytesPerSecond)}/s";

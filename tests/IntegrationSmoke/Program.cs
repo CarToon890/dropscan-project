@@ -217,6 +217,9 @@ internal static class Program
             app.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/DropScan;component/Theme.xaml", UriKind.Relative));
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             TestArgs(root);
+            Check(CompletionNotice.Message("รายงาน.pdf", 3) == "รายงาน.pdf ถึงแล้ว", "Completion notice names the file");
+            Check(CompletionNotice.Message(null, 3) == "ไฟล์ทั้งหมด 3 ไฟล์ ถึงแล้ว" && CompletionNotice.Message(null, 1) == "ไฟล์ถึงแล้ว", "ZIP completion notice counts files");
+            Check(CompletionNotice.Message(new string('a', 300), 1).Length < 100, "Very long names are shortened");
             TestSingleInstance();
             TestShellIntegration();
             TestStartupRegistration();

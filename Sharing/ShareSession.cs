@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace DropScan.Sharing;
 
 public sealed record SharedFile(int Id, string Path, string Name, long Length, DateTime LastWriteUtc, string ArchivePath = "", bool IsDirectory = false) { public string ETag { get; } = "\"" + Guid.NewGuid().ToString("N") + "\""; }
-public sealed record TransferSnapshot(string Status, int ActiveCount, long BytesSent, long TotalBytes, double BytesPerSecond, int CompletedCount, bool IsArchive = false)
+public sealed record TransferSnapshot(string Status, int ActiveCount, long BytesSent, long TotalBytes, double BytesPerSecond, int CompletedCount, bool IsArchive = false, string? LastCompletedName = null)
 {
     public double Percent => TotalBytes == 0 ? 0 : Math.Clamp(BytesSent * 100d / TotalBytes, 0, 100);
 }
@@ -45,6 +45,7 @@ public sealed class ShareSession : IDisposable
     string? terminal;
     string lastStatus = "รอผู้รับ";
     int completed;
+    string? lastCompletedName;
     long lastSent, lastTotal;
     double lastSpeed;
     bool lastArchive;
@@ -237,7 +238,7 @@ public sealed class ShareSession : IDisposable
         lock (gate)
         {
             active.Remove(transfer.Id);
-            if (success) completed++;
+            if (success) { completed++; lastCompletedName = transfer.IsArchive ? null : transfer.File.Name; }
             lastStatus = transfer.CancelledBySender ? "ยกเลิกการส่งแล้ว • ลิงก์ยังใช้ได้" : result;
             lastSent = transfer.Sent;
             lastTotal = transfer.TotalBytes;
@@ -258,7 +259,7 @@ public sealed class ShareSession : IDisposable
             return new(terminal ?? (active.Count > 0 ? $"กำลังส่ง {active.Count} รายการ" : lastStatus), active.Count,
                 active.Count > 0 ? active.Values.Sum(t => t.Sent) : lastSent,
                 active.Count > 0 ? active.Values.Sum(t => t.TotalBytes) : lastTotal,
-                active.Count > 0 ? active.Values.Sum(t => t.Sent / Math.Max(t.Clock.Elapsed.TotalSeconds, 0.001)) : lastSpeed, completed, active.Count > 0 ? active.Values.Any(t => t.IsArchive) : lastArchive);
+                active.Count > 0 ? active.Values.Sum(t => t.Sent / Math.Max(t.Clock.Elapsed.TotalSeconds, 0.001)) : lastSpeed, completed, active.Count > 0 ? active.Values.Any(t => t.IsArchive) : lastArchive, lastCompletedName);
         }
     }
     public void Dispose()
