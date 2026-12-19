@@ -41,6 +41,7 @@ internal static class Program
                 Check(fileResponse.Content.Headers.ContentDisposition?.DispositionType == "attachment", "Attachment delivery");
                 await WaitUntil(() => session.Snapshot().CompletedCount == 1, "Completed after real response");
                 Check(session.Snapshot().BytesSent == payload.Length, "Progress is based on transferred bytes");
+                Check(session.Snapshot().LastCompletedName == Path.GetFileName(small), "Snapshot names the file that just finished");
                 using var zero = await client.GetAsync(server.Url + "/f/1");
                 Check((await zero.Content.ReadAsByteArrayAsync()).Length == 0, "Zero-byte download");
                 using var wrong = await client.GetAsync(server.Url.Replace(session.Token, new string('0', 64)));
