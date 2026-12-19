@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -126,8 +127,8 @@ public partial class MainWindow : Window
         var labels = new[] { StepOneLabel, StepTwoLabel, StepThreeLabel };
         for (int i = 0; i < tabs.Length; i++)
         {
-            tabs[i].Background = i == value ? new SolidColorBrush(Color.FromRgb(232, 239, 255)) : Brushes.Transparent;
-            labels[i].Foreground = (Brush)FindResource(i == value ? "Blue" : "Muted");
+            tabs[i].Background = i == value ? new SolidColorBrush(Color.FromRgb(246, 227, 219)) : Brushes.Transparent;
+            labels[i].Foreground = (Brush)FindResource(i == value ? "Accent" : "Muted");
             labels[i].FontWeight = i == value ? FontWeights.SemiBold : FontWeights.Normal;
         }
         NextButton.IsDefault = value == 0;
@@ -142,7 +143,7 @@ public partial class MainWindow : Window
     void LayoutSizeChanged(object sender, SizeChangedEventArgs e) => UpdateQrSize(e.NewSize.Height);
     void UpdateQrSize(double height)
     {
-        if (QrImage != null) QrImage.Width = QrImage.Height = height < 570 ? 156 : 190;
+        if (QrImage != null) QrImage.Width = QrImage.Height = height < 570 ? 168 : 216;
     }
     static void ShowError(TextBlock target, string message) { target.Text = message; target.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible; }
 
@@ -164,6 +165,8 @@ public partial class MainWindow : Window
             : "โหมด LAN ใช้ HTTP ภายในเครือข่ายเดียวกัน";
     }
 
+    // The whole empty drop zone is clickable; buttons inside it handle their own clicks.
+    void DropZoneClick(object sender, MouseButtonEventArgs e) { if (e.Handled) return; e.Handled = true; PickFiles(sender, e); }
     async void PickFiles(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Multiselect = true, Title = "เลือกไฟล์สำหรับ DropScan", CheckFileExists = true };
@@ -301,6 +304,7 @@ public partial class MainWindow : Window
             ShareTitle.Text = "พร้อมให้รับไฟล์";
             ShareDetails.Text = $"{activeShare.FileCount} ไฟล์ • {SelectedFile.FormatSize(activeShare.TotalBytes)} • หมดอายุ {session.ExpiresAt.ToLocalTime():dd/MM HH:mm}" + (selectedPin == null ? "" : " • ป้องกันด้วย PIN") + (approvalRequired ? " • ต้องอนุมัติผู้รับ" : "");
             ShareCode.Text = shareUrl;
+            ShareFileName.Text = selected[0].ArchivePath + (selected.Length > 1 ? $" และอีก {selected.Length - 1} รายการ" : "");
             SharePin.Text = selectedPin ?? "";
             PinResultPanel.Visibility = selectedPin == null ? Visibility.Collapsed : Visibility.Visible;
             ApprovalPanel.Visibility = approvalRequired ? Visibility.Visible : Visibility.Collapsed;
@@ -346,6 +350,7 @@ public partial class MainWindow : Window
         if (snapshot.CompletedCount > notifiedCompleted) { tray?.Notify("ส่งข้อมูลตามคำขอครบแล้ว", "ให้ผู้รับตรวจไฟล์ในรายการดาวน์โหลดของเบราว์เซอร์"); notifiedCompleted = snapshot.CompletedCount; }
         TransferStatus.Text = snapshot.Status;
         TransferProgress.Value = snapshot.Percent;
+        DropClip.Rect = new Rect(0, 62 * (1 - Math.Clamp(snapshot.Percent, 0, 100) / 100d), 48, 62);
         TransferDetails.Text = snapshot.TotalBytes == 0 ? "ยังไม่มีการส่งข้อมูล" : $"{(snapshot.IsArchive ? "อ่านไฟล์เข้า ZIP: " : "ส่ง: ")}{snapshot.Percent:N0}% • {SelectedFile.FormatSize(snapshot.BytesSent)} / {SelectedFile.FormatSize(snapshot.TotalBytes)} • {SelectedFile.FormatSize((long)snapshot.BytesPerSecond)}/s";
         CancelButton.Visibility = snapshot.ActiveCount > 0 && !activeShare.IsStopped ? Visibility.Visible : Visibility.Collapsed;
         if (activeShare.IsStopped)
