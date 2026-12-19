@@ -14,7 +14,7 @@ public partial class App : Application
         if (args.RemoveIntegration)
         {
             // `DropScan.exe --remove-integration` cleans Explorer entries before the program is deleted or moved.
-            try { ShellIntegration.Disable(); MessageBox.Show("ถอดเมนูคลิกขวาของ DropScan แล้ว", "DropScan", MessageBoxButton.OK, MessageBoxImage.Information); }
+            try { ShellIntegration.Disable(); StartupRegistration.Disable(); MessageBox.Show("ถอดเมนูคลิกขวาและการเปิดพร้อม Windows ของ DropScan แล้ว", "DropScan", MessageBoxButton.OK, MessageBoxImage.Information); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { MessageBox.Show("ถอดรายการไม่สำเร็จ: " + ex.Message, "DropScan", MessageBoxButton.OK, MessageBoxImage.Warning); }
             Shutdown(0);
             return;
@@ -30,6 +30,9 @@ public partial class App : Application
         }
         var window = new MainWindow();
         MainWindow = window;
+        // Started by Windows at sign-in: stay in the tray until the user opens DropScan. Explicit paths always show the window.
+        bool hidden = args.Background && args.Paths.Count == 0;
+        if (hidden) { window.StartInTray = true; window.WindowState = WindowState.Minimized; window.ShowActivated = false; }
         instance.Received += paths => Dispatcher.BeginInvoke(new Action(() => _ = window.ReceivePathsAsync(paths)));
         instance.StartListening();
         window.Show();

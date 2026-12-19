@@ -30,6 +30,11 @@ public sealed class SettingsDialog : Window
         panel.Children.Add(contextMenu);
         panel.Children.Add(new TextBlock { Text = "ลงทะเบียนเฉพาะผู้ใช้นี้ ไม่ต้องใช้สิทธิ์ผู้ดูแล เมนูเพียงเพิ่มไฟล์เข้ารายการเลือก ไม่เริ่มแชร์เอง", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(22, 4, 0, 0), Foreground = status.Foreground, FontSize = 12 });
 
+        var startup = new CheckBox { Content = "เปิด DropScan พร้อม Windows (เริ่มที่ถาด Tray)", IsEnabled = exe != null, IsChecked = exe != null && StartupRegistration.IsEnabled(exe), Margin = new Thickness(0, 16, 0, 0) };
+        startup.Click += (_, _) => Apply(startup, exe, enable => { if (enable) StartupRegistration.Enable(exe!); else StartupRegistration.Disable(); }, "DropScan จะเปิดที่ถาด Tray เมื่อเข้าสู่ Windows (ปิดได้ที่ การตั้งค่า Windows > แอป > การเริ่มต้นระบบ ด้วย)", "ปิดการเปิดพร้อม Windows แล้ว");
+        panel.Children.Add(startup);
+        panel.Children.Add(new TextBlock { Text = "ปิดไว้เป็นค่าเริ่มต้น เปิดแล้วจะไม่แชร์อะไรจนกว่าคุณจะเลือกไฟล์และกดเริ่มแชร์", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(22, 4, 0, 0), Foreground = status.Foreground, FontSize = 12 });
+
         if (exe == null) status.Text = "เปิดสวิตช์ไม่ได้เพราะโปรแกรมไม่ได้เริ่มจาก DropScan.exe";
         else if (!ShellIntegration.IsEnabled(exe) && ShellIntegration.IsRegistered()) status.Text = "พบเมนูที่ชี้ไปยังตำแหน่งอื่น เปิดสวิตช์เพื่อใช้ตำแหน่งปัจจุบัน หรือปิดสวิตช์เพื่อถอดออก";
         panel.Children.Add(status);

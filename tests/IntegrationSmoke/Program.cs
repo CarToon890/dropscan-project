@@ -41,6 +41,8 @@ internal static class Program
         Check(StartupArgs.Parse(new[] { "bad|name?.txt" }, root).Paths.Count <= 1, "Invalid path characters do not throw");
         Check(StartupArgs.Parse(new[] { "--remove-integration" }, root) is { RemoveIntegration: true, Paths.Count: 0 }, "--remove-integration is recognised and is not a path");
         Check(!StartupArgs.Parse(new[] { fileA }, root).RemoveIntegration, "Cleanup flag is off by default");
+        Check(StartupArgs.Parse(new[] { "--background" }, root) is { Background: true, Paths.Count: 0 }, "--background is recognised and is not a path");
+        Check(!StartupArgs.Parse(new[] { fileA }, root).Background, "Background mode is off by default");
         var many = StartupArgs.Parse(Enumerable.Range(0, StartupArgs.MaxPaths + 50).Select(i => "f" + i), root);
         Check(many.Paths.Count == StartupArgs.MaxPaths, "Path count is capped");
     }
@@ -132,6 +134,38 @@ internal static class Program
         Check(Registry.CurrentUser.OpenSubKey(testRoot) is null, "Test registry keys cleaned up");
     }
 
+    static void TestStartupRegistration()
+    {
+        string testRoot = @"Software\DropScanTest\" + Guid.NewGuid().ToString("N");
+        string key = testRoot + @"\Run";
+        const string exe = @"C:\Program Files\DropScan Test\DropScan.exe";
+        try
+        {
+            using (var run = Registry.CurrentUser.CreateSubKey(key)) run.SetValue("OtherStartup", "other.exe --x");
+            Check(!StartupRegistration.IsRegistered(key) && !StartupRegistration.IsEnabled(exe, key), "Start with Windows is off until enabled");
+            StartupRegistration.Enable(exe, key);
+            Check(StartupRegistration.IsEnabled(exe, key), "Enable writes the Run value");
+            using (var run = Registry.CurrentUser.OpenSubKey(key))
+                Check(run!.GetValue("DropScan") as string == "\"" + exe + "\" --background", "Run value starts the program hidden in the tray");
+            Check(!StartupRegistration.IsEnabled(@"C:\Elsewhere\DropScan.exe", key) && StartupRegistration.IsRegistered(key), "A different install path is reported as not enabled but still registered");
+            StartupRegistration.Enable(@"C:\Moved\DropScan.exe", key);
+            Check(StartupRegistration.IsEnabled(@"C:\Moved\DropScan.exe", key), "Enabling again updates the program path");
+            StartupRegistration.Disable(key);
+            Check(!StartupRegistration.IsRegistered(key), "Disable removes the DropScan value");
+            using (var run = Registry.CurrentUser.OpenSubKey(key))
+                Check(run!.GetValue("OtherStartup") as string == "other.exe --x", "Other startup programs are left alone");
+            StartupRegistration.Disable(key);
+            StartupRegistration.Disable(testRoot + @"\Missing");
+            Check(true, "Disable is safe to repeat and when the key does not exist");
+            bool rejected = false;
+            try { StartupRegistration.Enable("DropScan.exe", key); } catch (ArgumentException) { rejected = true; }
+            Check(rejected && !StartupRegistration.IsRegistered(key), "Rejected program path writes nothing");
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(testRoot, false); }
+        try { Registry.CurrentUser.DeleteSubKey(@"Software\DropScanTest", false); } catch (InvalidOperationException) { }
+        Check(Registry.CurrentUser.OpenSubKey(testRoot) is null, "Test registry keys cleaned up");
+    }
+
     static void TestWindowIntake(string root)
     {
         string fileA = Path.Combine(root, "a.txt"), fileB = Path.Combine(root, "b.txt"), folder = Path.Combine(root, "folder");
@@ -185,6 +219,7 @@ internal static class Program
             TestArgs(root);
             TestSingleInstance();
             TestShellIntegration();
+            TestStartupRegistration();
             TestWindowIntake(root);
             Console.WriteLine($"IntegrationSmoke passed: {checks} checks");
             return 0;

@@ -83,6 +83,7 @@ public partial class MainWindow : Window
     int notifiedCompleted;
     Task historySave = Task.CompletedTask;
     readonly Queue<string> incomingPaths = new();
+    public bool StartInTray { get; set; }
     bool receivingPaths;
 
     public MainWindow() : this(HistoryStore.Default(), true) { }
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
             initialized = true;
             ShowStep(0);
             if (enableTray) tray = new TrayService(RestoreFromTray, Close);
+            if (StartInTray && tray != null) Hide();
         };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized && tray != null) HideToTray(this, new RoutedEventArgs()); };
         refreshTimer.Tick += (_, _) => RefreshTransfer();
