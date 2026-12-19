@@ -13,6 +13,7 @@ public sealed class SettingsDialog : Window
     public SettingsDialog(Window owner)
     {
         Owner = owner;
+        Icon = owner.Icon;
         Title = "ตั้งค่า DropScan";
         FontFamily = owner.FontFamily;
         Background = Brushes.White;
