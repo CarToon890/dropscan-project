@@ -42,6 +42,9 @@ DropScan is a Windows desktop app for sending files directly from your PC. A rec
 - ไฟล์รายตัวรองรับ HTTP Range / If-Range สำหรับไคลเอนต์ที่ดาวน์โหลดต่อได้; ZIP ต้องเริ่มรับใหม่เมื่อขาดการเชื่อมต่อ
 - ความคืบหน้า ZIP นับไบต์ต้นฉบับที่อ่านเข้าการบีบอัด ไม่ใช่ขนาด ZIP ที่บีบอัดแล้ว
 - ย่อหน้าต่างหรือกด “ย่อไป Tray” เพื่อแชร์ต่อ เปิดกลับด้วยการดับเบิลคลิกไอคอนหรือเมนู “เปิด DropScan”; เมนู “หยุดแชร์และออก” จะปิดโปรแกรม
+- เปิดได้ครั้งละหนึ่งหน้าต่าง: `DropScan.exe "C:\path\file.txt" "D:\โฟลเดอร์"` จะเพิ่มไฟล์/โฟลเดอร์เข้ารายการเลือกของหน้าต่างที่เปิดอยู่ (หรือเปิดใหม่ถ้ายังไม่เปิด) โดยไม่เริ่มแชร์เอง ถ้ากำลังแชร์อยู่จะไม่แก้รายการนั้นและแจ้งให้หยุดแชร์ก่อน; การส่ง path ระหว่างโปรแกรมใช้ pipe ที่เปิดได้เฉพาะผู้ใช้ Windows คนเดียวกัน
+- เมนูคลิกขวา “Send with DropScan” สำหรับไฟล์และโฟลเดอร์ใน Explorer: เปิดจากปุ่ม “ตั้งค่า” (ปิดไว้เป็นค่าเริ่มต้น) ลงทะเบียนใน `HKCU\Software\Classes` เฉพาะผู้ใช้ปัจจุบัน ไม่ต้องใช้สิทธิ์ผู้ดูแล บน Windows 11 อยู่ใต้ “แสดงตัวเลือกเพิ่มเติม” เมนูเพียงเพิ่มไฟล์เข้ารายการเลือก ปิดสวิตช์เพื่อถอดออก และถ้าจะลบโปรแกรมโดยยังเปิดสวิตช์อยู่ ให้รัน `DropScan.exe --remove-integration` ก่อนเพื่อล้างรายการใน registry
+- เปิด DropScan พร้อม Windows (ปิดไว้เป็นค่าเริ่มต้น) เปิดได้จากปุ่ม “ตั้งค่า”: เพิ่มค่าใน `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` เฉพาะผู้ใช้ปัจจุบัน แล้วโปรแกรมจะเริ่มที่ถาด Tray (`--background`) โดยไม่แชร์อะไรเอง; `DropScan.exe --remove-integration` ล้างทั้งเมนูคลิกขวาและค่านี้
 - แจ้งเตือนเมื่อส่ง response ครบ การแสดงแจ้งเตือนขึ้นอยู่กับการตั้งค่าของ Windows
 - ประวัติสรุปสูงสุด 200 รายการอยู่ที่ `%LocalAppData%\DropScan\history.json` ไม่เก็บ token ชื่อไฟล์ หรือ path ต้นฉบับ และไม่เปิดแชร์เก่าอัตโนมัติ
 - Cloudflare Quick Tunnel เป็นการทดสอบ: ต้องติดตั้ง `cloudflared`, URL สาธารณะเปลี่ยนเมื่อเริ่มใหม่ และไฟล์รับส่งผ่าน Cloudflare; Cloudflare ระบุว่าไม่มี uptime guarantee และ Quick Tunnel มีไว้สำหรับทดสอบ/พัฒนา
@@ -88,6 +91,15 @@ powershell -ExecutionPolicy Bypass -File tests/ApprovalSmoke/run.ps1
 ```
 
 ชุดนี้ทดสอบ HTTP จริง ครอบคลุมการส่งคำขอ อนุมัติ ปฏิเสธ ยกเลิก หมดอายุ เพดานคำขอ การผูกสิทธิ์กับเบราว์เซอร์ การซ่อนข้อมูล และการใช้ร่วมกับ PIN
+
+ทดสอบการรับไฟล์จาก command line และการกันเปิดซ้อน:
+
+```powershell
+dotnet restore tests/IntegrationSmoke/IntegrationSmoke.csproj --configfile NuGet.Config
+dotnet run --project tests/IntegrationSmoke/IntegrationSmoke.csproj --configuration Release --no-restore
+```
+
+ชุดนี้ตรวจการแปลงอาร์กิวเมนต์ การส่ง path ผ่าน pipe ไปยังตัวที่เปิดอยู่ (รวมข้อความที่ไม่ถูกต้อง) และการที่หน้าต่างรวมไฟล์จากหลายคำสั่งเป็นรายการเดียว โดยไม่แก้ไขรายการที่กำลังแชร์
 
 ดูรายละเอียดงานต่อและเกณฑ์ตรวจรับใน [WORK_PLAN.md](WORK_PLAN.md)
 
